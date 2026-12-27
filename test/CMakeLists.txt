@@ -6,6 +6,8 @@ add_dependencies(tests flann_gtests)
 
 set(EXECUTABLE_OUTPUT_PATH ${TEST_OUTPUT_PATH})
 
+flann_add_gtest(flann_composite_test flann_composite_test.cpp flann_cpp)
+
 if (HDF5_FOUND)
     include_directories(${HDF5_INCLUDE_DIR})
 

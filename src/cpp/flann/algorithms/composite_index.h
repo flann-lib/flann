@@ -35,6 +35,7 @@
 #include "flann/algorithms/nn_index.h"
 #include "flann/algorithms/kdtree_index.h"
 #include "flann/algorithms/kmeans_index.h"
+#include "flann/util/dynamic_bitset.h"
 
 namespace flann
 {
@@ -204,8 +205,9 @@ public:
      */
     void findNeighbors(ResultSet<DistanceType>& result, const ElementType* vec, const SearchParams& searchParams) const
     {
-        kmeans_index_->findNeighbors(result, vec, searchParams);
-        kdtree_index_->findNeighbors(result, vec, searchParams);
+        CompositeResultSet unique(result, size());
+        kmeans_index_->findNeighbors(unique, vec, searchParams);
+        kdtree_index_->findNeighbors(unique, vec, searchParams);
     }
 
 protected:
@@ -227,6 +229,31 @@ protected:
 
 
 private:
+    // Both trees can visit the same point. Filter it before it can displace
+    // another neighbour or contribute twice to a radius count.
+    class CompositeResultSet : public ResultSet<DistanceType>
+    {
+        ResultSet<DistanceType>& result_;
+        DynamicBitset seen_;
+
+    public:
+        CompositeResultSet(ResultSet<DistanceType>& result, size_t size) :
+            result_(result), seen_(size) {}
+
+        bool full() const { return result_.full(); }
+        DistanceType worstDist() const { return result_.worstDist(); }
+
+        void addPoint(DistanceType dist, size_t index)
+        {
+            // Removed points leave gaps in the indices until the next rebuild.
+            if (index >= seen_.size()) seen_.resize(index + 1);
+            if (!seen_.test(index)) {
+                seen_.set(index);
+                result_.addPoint(dist, index);
+            }
+        }
+    };
+
     /** The k-means index */
     KMeansIndex<Distance>* kmeans_index_;
 
